@@ -3,3 +3,5 @@ sim_build/*
 mapped/*
 *.vcd
 *.log
+/venv
+/venv.*
