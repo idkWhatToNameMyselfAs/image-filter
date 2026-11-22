@@ -5,3 +5,4 @@ mapped/*
 *.log
 /venv
 /venv.*
+*.pyc

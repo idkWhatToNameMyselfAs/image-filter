@@ -1,6 +1,7 @@
 import numpy as np
 import math
 from enum import Enum
+from testbench.lib import regmap
 
 class Mode(Enum):
     COLOR = 0
@@ -18,13 +19,16 @@ def clamp(v):
     
 def color_image(img, mode): #pass entire image through color
     new_img = np.zeros((256, 256, 3), dtype=int)
-    for r in img:
-        for c in img[r]:
+    for r in range(0, 256):
+        for c in range(0, 256):
             new_img[r][c] = color(img[r][c], mode)
     return new_img
     
 def color(pixel, mode): #make pixel into gray if mode
-    return pixel if not mode else np.array([((77 * pixel[0] + 150 * pixel[1] + 29* pixel[2] + 128) >> 8), 0, 0], dtype=int)
+    if not mode: return pixel
+    else:
+        y = (77 * pixel[0] + 150 * pixel[1] + 29* pixel[2] + 128) >> 8
+        return np.array([y,y,y], dtype=int)
     
     
 def window(img, x, y): 
@@ -46,12 +50,12 @@ def combine(a, b, mode):
     elif mode == 2: 
         return clamp(abs(a) + abs(b))
     else:
-        return clamp(math.isqrt(a*a + b*b))
+        return clamp(int(math.floor(math.sqrt(a*a + b*b))))
 
 def kernel(w, K, shift):
     S = 0
-    for r in w:
-        for c in w[r]:
+    for r in range(3):
+        for c in range(3):
             S += w[r][c] * K[r][c]
     if shift == 0: return S
     else: return (S + (1 << (shift -1 ))) >> shift
@@ -65,3 +69,28 @@ def decode_coef(field):
 def encode_coef(field):
     return field & 0x1F
 
+def slice_bit(value, msb, lsb):
+    width = msb - lsb + 1
+    mask = (1 << width) - 1
+    return (value >> lsb) & mask
+
+def decode_row(value):
+    out = np.zeros(3, dtype=int)
+    out[0] = decode_coef(slice_bit(value, 4, 0))
+    out[1] = decode_coef(slice_bit(value, 12, 8))
+    out[2] = decode_coef(slice_bit(value, 20, 16))
+    return out
+    
+def decode_regs(regs):
+    r = dict(regmap.RESET)
+    r.update(regs)
+    return {
+        "gray": bool(r["COLOR"] & 0x1), 
+        "mode" : r["COMBINE"] & 0x3,
+        "invert" : bool((r["COMBINE"] >> 4) & 0x1),
+        "k1":[decode_row(r[f"K1_ROW{i}"]) for i in range(3)],
+        "k1_shift": r["K1_SHIFT"] & 0x7,
+        "k2": [decode_row(r[f"K2_ROW{i}"]) for i in range(3)],
+        "k2_shift": r["K2_SHIFT"] & 0x7
+    }
+    
