@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 import numpy as np
 from testbench.lib import bmp
@@ -7,6 +6,9 @@ from testbench.model import model
 W, H = bmp.WIDTH, bmp.HEIGHT
 FRAME_PIXELS = W * H
 LANES = "RGB"
+
+# Failing frames are saved here (absolute, so it doesn't depend on where the sim runs)
+MISMATCH_DIR = Path(__file__).resolve().parents[1] / "top" / "mismatch"
 
 class FrameMismatch(AssertionError):
     pass
@@ -118,7 +120,7 @@ def check_frame(beats, expected, img=None, regs=None, label="frame", dump_dir=No
             problems.append(format_trace(trace_pixel(img, regs, x, y), x, y))
 
     if problems:
-        dump_dir = dump_dir or os.environ.get("MISMATCH_DIR", "mismatch")
+        dump_dir = dump_dir or MISMATCH_DIR
         where = _dump(label, actual, expected, diff, dump_dir)
         problems.append("images saved in {}/ ({}_actual/_expected/_diff.bmp)".format(where, label))
         raise FrameMismatch("{}:\n  ".format(label) + "\n  ".join(problems))

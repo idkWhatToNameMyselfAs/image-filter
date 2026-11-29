@@ -3,21 +3,28 @@ model how the image pipeline works. In later phase cocotb tests run the same inp
 libraries required:
     python 3.6 (python3 on asicfab)
     numpy 1.19.5
-    pytest 7.0.1 (only for running the tests)
+    Pillow 8.4.0 (reading and writing BMP images, testbench/lib/bmp.py)
+    pytest 7.0.1 (only for running the model tests)
+    cocotb 1.9.2 (only for the RTL tests in testbench/top and testbench/unit)
+        cocotb 2.x needs Verilator 5.036 or newer, newer than any Verilator on asicfab, so stay on 1.9
+    verilator 5.026 (only for the RTL tests): module load verilator/5.026
+        the default /usr/bin/verilator is 4.028, too old (cocotb 1.9 needs 4.106 or newer)
     setup once from the repository root:
         python3 -m venv venv
         source venv/bin/activate
-        pip install numpy==1.19.5 pytest==7.0.1
+        pip install numpy==1.19.5 Pillow==8.4.0 pytest==7.0.1 cocotb==1.9.2
+    a venv made before this has cocotb 2.0.1: run the same pip install to switch it to 1.9.2
 
 run:
     source venv/bin/activate first, every new terminal
+    for the RTL tests also: module load verilator/5.026
     use in python from the repository root:
         from testbench.model import model
         out = model.run_preset(img, "edge")
-    all tests: pytest
-    only the model tests: pytest testbench/test_model.py
-    one test, one group of tests, and what each test checks: see docs/TEST_MODEL.md
-    note: anything that calls decode_regs (process, process_reference, run_preset) needs regmap.RESET, not implemented yet
+    all model tests: pytest (from the repository root; pytest.ini points it at testbench/)
+    only the model tests: pytest testbench/model/test_model.py
+    one test, one group of tests, and what each test checks: see docs/TESTING.md
+    RTL tests (cocotb): cd testbench/top (whole chip) or testbench/unit (one block), then make help
 
 input image: 
     numpy array shape (H, W, 3), type int. The chip is 256x256, but any size works so tests can use small images
@@ -51,7 +58,7 @@ register:
     decode_row: one row register to a list of 3 coefficients from bits [4:0], [12:8], [20:16]
     encode_row: reverse of decode_row
     decode_regs: register dict to settings dict with gray, mode, invert, k1, k1_shift, k2, k2_shift
-        missing registers take regmap.RESET values (regmap not implemented yet)
+        missing registers take regmap.RESET values
         fields are masked to their width like the RTL (a shift of 9 becomes 1)
 
 process: two separate versions, the tests check they always give the same output

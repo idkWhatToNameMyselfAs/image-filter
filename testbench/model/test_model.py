@@ -30,7 +30,6 @@ def numbered(height, width):
     return img
 
 def win(rows):
-    """A one-lane 3x3 window from a list of rows."""
     return np.array(rows, dtype=int)
 
 #test clamp
