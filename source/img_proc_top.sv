@@ -21,7 +21,7 @@ module img_proc_top (
     output logic [31:0] reg_rdata,
     output logic reg_err, 
     output logic irq_o 
-    IRQ_ENABLE
+);
 
     //internal wires 
     //input axis skid 
@@ -68,12 +68,12 @@ module img_proc_top (
     logic [2:0] k2_shift; //rounding shift for k2
 
     logic signed [4:0] k1_coef [0:8]; //kernal 1 coefficients 
-    logic signed [4:0] k1_coef [0:8]; //kernal 1 coefficients 
+    logic signed [4:0] k2_coef [0:8]; //kernal 2 coefficients 
 
-    assign pipe_en = output_skid_ready; 
+    assign pipe_en = out_axis_ready; 
 
     axis_skid uaxisinput1 (
-        .aclk(clk), .aresetn(aresentn),
+        .aclk(aclk), .aresetn(aresetn),
         .s_axis_tdata(s_axis_tdata),
         .s_axis_tuser(s_axis_tuser),
         .s_axis_tlast(s_axis_tlast),
@@ -97,7 +97,7 @@ module img_proc_top (
         .data_o(color_data),
         .valid_o(color_valid),
         .start_o(color_start),
-        .eline_o(color_eline),
+        .eline_o(color_eline)
     );
 
 
@@ -124,10 +124,10 @@ module img_proc_top (
         .coef_i(k1_coef), 
         .shift_i(k1_shift),
 
-        .result(k1data)
+        .result(k1_data)
     );
 
-    kerne23x3 uker21 (
+    kernel3x3 uker21 (
         .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en),
         .data_i(window_data),
         .valid_i(window_valid),
@@ -137,15 +137,15 @@ module img_proc_top (
         .coef_i(k2_coef), 
         .shift_i(k2_shift),
 
-        .result(k2data)
+        .result(k2_data)
     );
 
     
     combine ucombine1 (
         .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .mode_i(combine_mode),
-        .k1_i(k1data),
-        .k2_i(k2data),
-        .valid_i(window_valid),*********
+        .k1_i(k1_data),
+        .k2_i(k2_data),
+        .valid_i(window_valid),//*********
         .start_i(window_start),
         .eline_i(window_eline),
 
@@ -170,12 +170,12 @@ out_stage uoutstage1(
 
 
     axis_skid uaxisoutput2 (
-        .aclk(clk), .aresetn(aresentn),
+        .aclk(aclk), .aresetn(aresetn),
         .s_axis_tdata(outstage_data),
         .s_axis_tuser(outstage_start),
         .s_axis_tlast(outstage_eline),
         .s_axis_tvalid(outstage_valid),
-        .s_axis_tready(),
+        .s_axis_tready(out_axis_ready),
 
         .m_axis_tdata(m_axis_tdata),
         .m_axis_tuser(m_axis_tuser),
@@ -184,15 +184,16 @@ out_stage uoutstage1(
         .m_axis_tready(m_axis_tready)
     );
     reg_block uregblock1 (
-        .aclk(clk), .aresetn(aresentn),
+        .aclk(aclk), .aresetn(aresetn),
         .reg_addr(reg_addr),
         .reg_wdata(reg_wdata),
         .reg_we(reg_we),
+        .reg_re(reg_re),
         .reg_rdata(reg_rdata),
         .reg_err(reg_err),
 
         .frame_d_i(frame_done),
-        .frame_e_i(fram_err),
+        .frame_e_i(frame_err),
 
         .gray_o(gray),
         .combine_mode_o(combine_mode),
@@ -201,10 +202,10 @@ out_stage uoutstage1(
         .k2_shift_o(k2_shift),
         .k1coef_o(k1_coef), 
         .k2coef_o(k2_coef), 
-        .irq_o(irq_o) ***************
+        .irq_o(irq_o) //***************
     );
     frame_ctrl uframecntrl1 (
-        .aclk(clk), .aresetn(aresentn),
+        .aclk(aclk), .aresetn(aresetn),
         .s_tvalid_i(s_axis_tvalid),
         .s_tready_i(s_axis_tready),
         .s_tuser_i(s_axis_tuser),
@@ -214,8 +215,8 @@ out_stage uoutstage1(
         .m_tready_i(m_axis_tready),
         .drain_o(drain),
         .frame_d_o(frame_done),
-        .frame_e_o(fram_err),****************
+        .frame_e_o(fram_err) //****************
     );
-);
+
 
 endmodule 
