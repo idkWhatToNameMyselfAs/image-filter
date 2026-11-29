@@ -1,4 +1,4 @@
-tests for the model (testbench/test_model.py). Each test checks one model function against hand worked values, so a wrong model can't silently agree with wrong RTL
+tests for the model (testbench/test_model.py).
 
 libraries required:
 - python 3.6 (python3 on asicfab)
