@@ -6,3 +6,5 @@ mapped/*
 /venv
 /venv.*
 *.pyc
+*.tiff
+/testbench/results/
