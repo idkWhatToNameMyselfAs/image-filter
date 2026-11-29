@@ -67,7 +67,7 @@ module img_proc_top (
     logic [2:0] k1_shift; //rounding shift for k1
     logic [2:0] k2_shift; //rounding shift for k2
 
-    logic signed [4:0] k1_coef [0:8]; //kernal 1 coefficients 
+    logic signed [4:0] k1_coef [0:8]; //kernal 1 coefficients ***** check sizing 
     logic signed [4:0] k2_coef [0:8]; //kernal 2 coefficients 
 
     assign pipe_en = out_axis_ready; 
@@ -145,7 +145,7 @@ module img_proc_top (
         .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .mode_i(combine_mode),
         .k1_i(k1_data),
         .k2_i(k2_data),
-        .valid_i(window_valid),//*********
+        .valid_i(window_valid),
         .start_i(window_start),
         .eline_i(window_eline),
 
@@ -202,7 +202,7 @@ out_stage uoutstage1(
         .k2_shift_o(k2_shift),
         .k1coef_o(k1_coef), 
         .k2coef_o(k2_coef), 
-        .irq_o(irq_o) //***************
+        .irq_o(irq_o) 
     );
     frame_ctrl uframecntrl1 (
         .aclk(aclk), .aresetn(aresetn),
@@ -215,7 +215,7 @@ out_stage uoutstage1(
         .m_tready_i(m_axis_tready),
         .drain_o(drain),
         .frame_d_o(frame_done),
-        .frame_e_o(fram_err) //****************
+        .frame_e_o(fram_err) //*******
     );
 
 
