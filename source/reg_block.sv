@@ -20,6 +20,8 @@ output logic irq_o
     logic signed [4:0] k1_coef [0:8];
     logic signed [4:0] k2_coef [0:8]; 
 
+assign irq_o = frame_err; 
+
 always_ff @(posedge aclk) begin
     if (!aresetn) begin 
         gray <= '0;
@@ -27,24 +29,43 @@ always_ff @(posedge aclk) begin
         invert <= '0;
         k1_shift <= '0;
         k2_shift <= '0;
-        k1_coef <= '0;
+        k1_coef <= '0;//not right syntax 
         k2_coef <= '0;
         irq_o <= '0;
+        frame_done<= '0;
+        fram_err<= '0;
+        reg_err<= '0;
+        reg_rdata<= '0;
     end 
+    
     else begin 
-        if (reg_addr) begin
+        reg_err<= '0;
+         
+        if (reg_addr == valid) begin // not valid syntax but check if address is valid
+            //define writing to an address
             if (reg_we) begin 
-                reg_addr <= reg_wdata;
+                    gray <= reg_wdata[0];
+                    combine_mode <= reg_wdata[2:1];
+                    invert <= reg_wdata[3];
+                    k1_shift <= reg_wdata[6:4];
+                    k2_shift <= reg_wdata[9:7]; //add k coefficients too
             end 
 
+            //define reading to rdata  
             if (reg_re) begin 
-                reg_rdata <= reg_addr;
+                reg_rdata[0] <=  gray;
+                reg_rdata[2:1] <= combine_mode;
+                reg_rdata[3] <= invert;
+                reg_rdata[6:4] <= k1_shift;
+                reg_rdata[9:7] <= k2_shift; //consider k coefficients too
             end 
         end
-        else begin 
+        else begin //give error if address not valid 
             reg_err <= '1; 
         end
     end
 end 
+
+
 
 endmodule
