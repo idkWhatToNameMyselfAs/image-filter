@@ -2,7 +2,7 @@ module axis_skid (
     //axis stream in 
     input logic aclk,
     input logic aresetn,
-    input logic [23:0] s_axis_tdata, // [23:16] R, [15:8] G, [7:0] B
+    input logic [23:0] s_axis_tdata,
     input logic s_axis_tuser, 
     input logic s_axis_tlast,
     input logic s_axis_tvalid,
@@ -14,30 +14,38 @@ module axis_skid (
     output logic m_axis_tvalid,
     input logic m_axis_tready
 );
-logic [23:0] buffer; 
+ logic [23:0] buffer_data,
+ logic buffer_user, 
+ logic buffer_last,
+ logic buffer_valid, //0 when empty 
+ logic buffer_ready,
+
+assign s_axis_tready = (!buffer_valid) || m_axis_tready; //can buffer accept new pixel 
+
+//output current buffer pixel 
+assign m_axis_tdata = buffer_data;
+assign m_axis_tuser = buffer_user;
+assign m_axis_tlast = buffer_last;
+assign m_axis_tvalid = buffer_valid;
 
 always_ff @(posedge aclk) begin
     if (!aresetn) begin 
-        buffer <= '0; 
+        buffer_data <= '0; 
+        buffer_user <= '0; 
+        buffer_last <= '0; 
+        buffer_valid <= '0; 
     end 
     
     else begin 
-        
-        if begin//buffer has space??
-            if (s_axis_tready) begin //take in pixel 
-                buffer[0] = s_axis_tdata[23];
-            end 
+        //take in pixel 
+        if (s_axis_tready) begin 
+            buffer_valid <= s_axis_tvalid;
+            if (s_axis_tvalid) begin 
+                
         end 
-        else begin 
-            //buffer doesn't have space 
-            s_axis_tready <= '0;
-        end 
-        //move pixel along 
-        if (m_axis_tready && !buffer) begin 
-            m_axis_tuser <= buffer[23];
-            //shift everything and remove oldest pixel from buffer????
-        end 
-end 
+        end
+    end 
+end
 
 endmodule
 
