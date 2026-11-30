@@ -14,19 +14,17 @@ module axis_skid (
     output logic m_axis_tvalid,
     input logic m_axis_tready
 );
- logic [23:0] buffer_data,
- logic buffer_user, 
- logic buffer_last,
- logic buffer_valid, //0 when empty 
- logic buffer_ready,
+ logic [23:0] buffer_data;
+ logic buffer_user;
+ logic buffer_last;
+ logic buffer_valid; //0 when empty 
+ logic buffer_ready;
 
-assign s_axis_tready = (!buffer_valid) || m_axis_tready; //can buffer accept new pixel 
-
-//output current buffer pixel 
-assign m_axis_tdata = buffer_data;
-assign m_axis_tuser = buffer_user;
-assign m_axis_tlast = buffer_last;
-assign m_axis_tvalid = buffer_valid;
+ logic [23:0] backup_data;
+ logic backup_user;
+ logic backup_last;
+ logic backup_valid; //0 when empty 
+ logic backup_ready;
 
 always_ff @(posedge aclk) begin
     if (!aresetn) begin 
@@ -34,16 +32,35 @@ always_ff @(posedge aclk) begin
         buffer_user <= '0; 
         buffer_last <= '0; 
         buffer_valid <= '0; 
-    end 
+        backup_data <= '0; 
+        backup_user <= '0; 
+        backup_last <= '0; 
+        backup_valid <= '0; 
+    end
     
     else begin 
-        //take in pixel 
-        if (s_axis_tready) begin 
-            buffer_valid <= s_axis_tvalid;
-            if (s_axis_tvalid) begin 
-                
-        end 
+        //output backup if needed
+        if (backup_valid) begin 
+            if (m_axis_tready) begin 
+                m_axis_tdata <= backup_data; 
+                backup_valid <= '0;
+            end 
         end
+        //store incominig pixel in buffer or backup
+        else if (s_axis_tvalid) begin
+            if (!buffer_valid || m_axis_tready) begin 
+                buffer_data <= s_axis_tdata;
+                buffer_valid <= 1; 
+            end 
+            else begin 
+                backup_data <= s_axis_tdata;
+                backup_valid <= 1; 
+            end 
+        end
+        else if (m_axis_tready & buffer_valid) begin
+                m_axis_tdata <= buffer_data; 
+                buffer_valid <= '0;
+        end 
     end 
 end
 
