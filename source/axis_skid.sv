@@ -14,55 +14,86 @@ module axis_skid (
     output logic m_axis_tvalid,
     input logic m_axis_tready
 );
- logic [23:0] buffer_data;
- logic buffer_user;
- logic buffer_last;
- logic buffer_valid; //0 when empty 
- logic buffer_ready;
+typedef struct packed {
+    logic [23:0] data;
+    logic user;
+    logic last;
+} pixel;
+//define main buffer 
+pixel buffer;
+logic backup_valid; 
+//define backup buffer
+pixel backup;
+logic backup_valid; 
+//define next state main buffer
+pixel temp_buffer;
+logic temp_buffer_valid; 
+//define next state backup buffer
+pixel temp_backup;
+logic temp_backup_valid; 
 
- logic [23:0] backup_data;
- logic backup_user;
- logic backup_last;
- logic backup_valid; //0 when empty 
- logic backup_ready;
+//assign the incoming pixel to a struct
+assign input_pixel = '{data: s_axis_tdata, user: s_axis_tuser, last: s_axis_tlast};
+
+//incoming pixel is ready when backup is empty
+assign s_axis_tready = !backup_valid; 
+//copy buffer data to outstream
+assign m_axis_tdata = buffer.data;
+assign m_axis_tuser = buffer.user;
+assign m_axis_tlast = buffer.last;
+assign m_axis_tvalid = buffer_valid;
+
+//calculate the next step 
+always_comb begin 
+    //set current and next states as equal
+    temp_buffer = buffer;
+    temp_buffer_valid = buffer_valid;
+
+    temp_backup = backup;
+    temp_backup_valid = backup_valid;
+
+    //when backup has a pixel move it to buffer
+    if (backup_valid) begin 
+        if (m_axis_tready) begin 
+            temp_buffer = backup;
+            temp_backup_valid = 1'b0;
+            temp_buffer_valid = 1'b1;
+        end
+    end
+    //move pixel when instream has incoming pixel & either 
+    //the buffer's empty or the output's ready
+    else if (s_axis_tvalid) begin 
+        if (!buffer_valid || m_axis_tready) begin 
+            temp_buffer_data = input_pixel;
+            temp_buffer_valid = 1'b1;
+        end    
+        else begin 
+            temp_backup = input_pixel;
+            temps_backup_valid = 1'b1;
+        end
+    end
+    //if downstream is ready set buffer to empty 
+    else if(m_axis_tready) begin 
+        temp_buffer_val = 1'b0;
+    end
+end
 
 always_ff @(posedge aclk) begin
-    if (!aresetn) begin 
-        buffer_data <= '0; 
-        buffer_user <= '0; 
-        buffer_last <= '0; 
-        buffer_valid <= '0; 
-        backup_data <= '0; 
-        backup_user <= '0; 
-        backup_last <= '0; 
-        backup_valid <= '0; 
+    // update data transer 
+    buffer <= temp_buffer; 
+    backup <= temp_backup;  
+    //on reset clear flags
+    if (!aresetn) begin  
+        buffer_valid <= 1'b0; 
+        backup_valid <= 1'b0; 
     end
-    
+    //if not reset update buffer and backup flags 
     else begin 
-        //output backup if needed
-        if (backup_valid) begin 
-            if (m_axis_tready) begin 
-                m_axis_tdata <= backup_data; 
-                backup_valid <= '0;
-            end 
-        end
-        //store incominig pixel in buffer or backup
-        else if (s_axis_tvalid) begin
-            if (!buffer_valid || m_axis_tready) begin 
-                buffer_data <= s_axis_tdata;
-                buffer_valid <= 1; 
-            end 
-            else begin 
-                backup_data <= s_axis_tdata;
-                backup_valid <= 1; 
-            end 
-        end
-        else if (m_axis_tready & buffer_valid) begin
-                m_axis_tdata <= buffer_data; 
-                buffer_valid <= '0;
-        end 
+        buffer_valid <= temp_buffer_valid;
+        backup_valid <= temp_backup_valid;
     end 
 end
+
 
 endmodule
 
