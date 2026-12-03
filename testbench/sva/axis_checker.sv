@@ -22,4 +22,9 @@ module axis_checker (
     !$isunknown(tvalid)
   );
 
+    // tvalid is 0 while reset is held
+  a_reset_low: assert property (
+    @(posedge aclk) (!aresetn && $past(!aresetn)) |-> !tvalid
+  );
+  
 endmodule
