@@ -161,24 +161,26 @@ always_comb begin
 					next_state = Recieve; 
 				end 
 				else begin 
-					sof_err = 1'b1;//otherwise report error
+					sof_err = 1'b1;//report start of frame error
 				end 
 			end
 		end	
 		Recieve: begin 
 			if (in_transfer) begin 
+				//consider errors start frame and end of line 
 				sof_err = frame_start; 
 				eol_err = (line_end != pixel_at_end);
 				if (pixel_at_end) begin 
+					//reset column position 
 					next_pixel = '0; 
-					if (line_at_end) begin 
+					if (line_at_end) begin //when all rows and columns are recieved 
 						next_state = Drain; //move to next state 
 					end 
 					else begin 
-						next_line = curr_line + 8'd1; //add next line
+						next_line = curr_line + 8'd1; //add next line & move rows 
 					end 
 				end 
-				else begin 
+				else begin //row not finished move to next column 
 					next_pixel = curr_pixel + 8'd1;
 				end 
 			end 
@@ -202,23 +204,30 @@ always_comb begin
 	endcase 
 	
 if (curr_state == Recieve || curr_state Drain) begin 
+	//increment cycle counter if recieving or draining 
 	next_cycle = curr_cycle + 32'd1; 
+	//increment stall counter if output has pixel but downstream isn't ready 
 	if (out_valid && !out_ready) begin 
 		next_stall_live = stall_live + 32'd1; 
 	end 
+
 	if (out_transfer) begin 
+		//increment output counter 
 		next_outcnt = curr_outcnt + 16'd1; 
 		if(!curr_firout) begin
+			//mark first output as recieved 
 			next_firout = 1'b1; 
-			next_latency_live = curr_cycle;
+			// number of cycles from 1st input to output pixel
+			next_latency_live = curr_cycle; 
 		end
 		if (curr_outcnt = LastOutput) begin 
+			// number of cycles when final output pixel is transferred 
 			next_frame_cycles_live = curr_cycle; 
 		end 
 	end 
 end
 
-	//consider soft reset - reset all values to default 
+	//if soft reset - clear live trackers 
 	if (soft_reset) begin 
 		next_state = Idle; 
 		frame_done = 1'b0; 
@@ -232,7 +241,7 @@ end
 	end 
 end 
 
-	//on each clock edge update values 
+	//on each rising clock edge update values 
 	always_ff @(posedge aclk or negedge aresetn) begin 
 		if (!aresetn) begin 
 			//if reset default everything 
@@ -251,6 +260,7 @@ end
       		curr_stall <= '0;
 		end 
 		else begin 
+			//otherwise set next to current values 
 			curr_state <= next_state;
       		curr_pixel <= next_pixel;
       		curr_line  <= next_line;
@@ -266,6 +276,5 @@ end
       		curr_stall <= next_stall;
 		end 
 	end 
-			
 
 endmodule 
