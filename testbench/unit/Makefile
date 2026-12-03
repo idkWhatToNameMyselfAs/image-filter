@@ -26,7 +26,7 @@ TOPLEVEL_LANG = verilog
 # Which block is tested (source/<DUT>.sv with testbench/unit/test_<DUT>.py),
 # and which ones `regress` runs. Add a name when its RTL is ready (isqrt is Hard tier).
 DUT   ?= color_stage
-UNITS ?= color_stage out_stage kernel3x3 combine
+UNITS ?= color_stage out_stage kernel3x3 combine reg_block
 
 # Sources: packages first (compile order matters), then submodules, then the block itself
 PKGS := $(SRC)/img_proc_regs_pkg.sv $(SRC)/img_proc_pkg.sv
