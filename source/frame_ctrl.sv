@@ -14,16 +14,13 @@ output logic pixel_ready, //ready
 input logic pipe_en, //1 - pipeline stages advance all together 
 input logic out_valid, //m_axis_tvalid
 input logic out_ready, //m_axis_tready
-output logic drain, //can output skid accept new pixel 
+output logic drain, //empty window 
 
 //define states 
 output logic busy, //frame being processed
 output logic frame_done,
-(STATUS.FRAME_DONE)
 output logic sof_err, //start of frame error
-(STATUS.SOFT_ERR)
 output logic eol_err, //end of line error
-(STATUS.EOL_ERR)
 output logic load_active, 
 
 output logic [31:0] frame_count_o,
@@ -42,7 +39,7 @@ typedef enum logic [1:0] {
 	Recieve, 
 	Drain,
 	Done
-} state
+} state;
 
 //define current and next markers
 state curr_state; 
@@ -99,7 +96,7 @@ always_comb begin
 	pixel_ready = 1'b0; 
 	unique case (curr_state)
       Idle:    pixel_ready = enable; 
-      Receive: pixel_ready = pipe_en;
+      Recieve: pixel_ready = pipe_en;
       default: pixel_ready = 1'b0;
     endcase
   end
@@ -110,12 +107,12 @@ always_comb begin
   assign pixel_at_end = (curr_pixel == LastIndex); 
   assign line_at_end = (curr_line == LastIndex);
 
-  assign busy = (state != IDLE);
-  assign drain = (state == Drain);
+  assign busy = (curr_state != Idle);
+  assign drain = (curr_state == Drain);
   assign frame_count_o  = curr_frame_count;
   assign latency_o = curr_latency;
-  assign frame_cycles_o = curr_frame_cycles;
-  assign stall_cycles_o = curr_stall_cycles;
+  assign frame_cycles_o = curr_total_cycles;
+  assign stall_cycles_o = curr_stall;
 
   always_comb begin 
 	//update all variables
@@ -153,7 +150,7 @@ always_comb begin
 
 			if (in_transfer) begin 
 				if(frame_start) begin // if start of a new frame update positions
-					load_actve = 1'b1;  
+					load_active = 1'b1;  
 					eol_err = line_end;
 					next_pixel = 8'd1;
 					next_line = '0;
@@ -186,7 +183,7 @@ always_comb begin
 			end 
 		end 
 	Drain: begin 
-		if (out_transfer && (next_outcnt == LastOutput)) begin 
+		if (out_transfer && (curr_outcnt == LastOutput)) begin 
 		next_state = Done; // move to next state 
 		end 
 	end 
@@ -195,15 +192,15 @@ always_comb begin
 		frame_done = 1'b1; 
 		next_frame_count = curr_frame_count + 32'd1;
 		next_latency = latency_live; 
-		next_frame_cycles = frame_cycles_live;
+		next_total_cycles = frame_cycles_live;
 		next_stall = stall_live; 
 		next_state = Idle; 
 	end 
 
-		default: state = Idle; 
+		default: next_state = Idle; 
 	endcase 
 	
-if (curr_state == Recieve || curr_state Drain) begin 
+if (curr_state == Recieve || curr_state == Drain) begin 
 	//increment cycle counter if recieving or draining 
 	next_cycle = curr_cycle + 32'd1; 
 	//increment stall counter if output has pixel but downstream isn't ready 
@@ -220,7 +217,7 @@ if (curr_state == Recieve || curr_state Drain) begin
 			// number of cycles from 1st input to output pixel
 			next_latency_live = curr_cycle; 
 		end
-		if (curr_outcnt = LastOutput) begin 
+		if (curr_outcnt == LastOutput) begin 
 			// number of cycles when final output pixel is transferred 
 			next_frame_cycles_live = curr_cycle; 
 		end 
@@ -233,7 +230,7 @@ end
 		frame_done = 1'b0; 
 		sof_err = 1'b0; 
 		eol_err = 1'b0;
-		load_actiive = 1'b0; 
+		load_active = 1'b0; 
 		next_frame_count = curr_frame_count; 
 		next_latency = curr_latency; 
 		next_total_cycles = curr_total_cycles;
