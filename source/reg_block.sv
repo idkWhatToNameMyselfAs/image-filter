@@ -7,65 +7,214 @@ input logic reg_we, // one-cycle write
 input logic reg_re, // one-cycle read 
 output logic [31:0] reg_rdata,
 output logic reg_err, 
-output logic irq_o
+output logic irq_o,
+
+input logic busy, //frame being processed
+input logic frame_done,
+input logic sof_err, //start of frame error
+input logic eol_err, //end of line error
+input logic load_active, 
+
+input logic [31:0] frame_count_i,
+input logic [31:0] latency_i,
+input logic [31:0] frame_cycles_i,
+input logic [31:0] stall_cycles_i,
+
+output logic enable,
+output logic soft_reset, 
+output logic gray; 
+output logic [1:0] combine_mode; 
+output logic invert,
+output logic [2:0] k1_shift; 
+output logic [2:0] k2_shift; 
+output logic signed [4:0] k1_coef [0:8];
+output logic signed [4:0] k2_coef [0:8]; 
+
 );
 
-    logic frame_done;
-    logic fram_err; 
-    logic gray; 
-    logic [1:0] combine_mode; 
-    logic invert; 
-    logic [2:0] k1_shift; 
-    logic [2:0] k2_shift; 
-    logic signed [4:0] k1_coef [0:8];
-    logic signed [4:0] k2_coef [0:8]; 
+logic [7:0] addr;
+assign addr = {reg_addr[7:2], 2'b00}; //ignore 2 lowest bits 
 
-assign irq_o = frame_err; //interrupt if frame has an error 
+logic curr_enable;
+logic curr_soft_reset;
+logic curr_frame_done;
+logic curr_sof_err;
+logic curr_eol_err;
+logic [3:1] curr_irq_enable; // store status events that can interrupt
+logic  curr_gray;
+combine_mode_e curr_combine_mode;
+logic curr_invert;
+logic [2:0] curr_k1_shift;
+logic [2:0] curr_k2_shift;
+logic signed [4:0] curr_k1_coef [0:8];
+logic signed [4:0] curr_k2_coef [0:8];
+logic [31:0] curr_scratch; //general register 
+
+logic curr_gray_act;
+combine_mode_e curr_combine_mode_act;
+logic curr_invert_act;
+logic [2:0] curr_k1_shift_act;
+logic [2:0] curr_k2_shift_act;
+logic signed [4:0] curr_k1_coef_act [0:8];
+logic signed [4:0] curr_k2_coef_act [0:8];
+
+//interrupt 
+assign irq_o = |(curr_irq_enable & {curr_eol_err, curr_sof_err, curr_fram_done}); 
+
+assign enable = curr_enable; 
+assign soft_reset = curr_soft_reset;
+assign gray = curr_gray;
+assign combine_mode = curr_combine_mode;
+assign invert = curr_invert; 
+assign k1_shift = k1_shift_act;
+assign k2_shift = k2_shift_act; 
+assign k1_coef = k1_coef_act;
+assign k2_coef = k2_coef_act; 
 
 always_ff @(posedge aclk) begin
     if (!aresetn) begin 
-        gray <= '0;
-        combine_mode <= '0;
-        invert <= '0;
-        k1_shift <= '0;
-        k2_shift <= '0;
-        k1_coef <= '0;//not right syntax 
-        k2_coef <= '0;
-        irq_o <= '0;
-        frame_done<= '0;
-        fram_err<= '0;
-        reg_err<= '0;
+        //reset all registers 
+        curr_enable <= 1'b0;
+        curr_soft_reset <= 1'b0;
+        curr_frame_done <= 1'b0;
+        curr_soft_err <= 1'b0;
+        curr_eol_err <= 1'b0; 
+        curr_irq_enable <= '0;
+        curr_gray <= 1'b0;
+        curr_combine_mode <= CombinePass;
+        curr_invert <= 1'b0;
+        curr_k1_shift_act <= '0;
+        curr_k2_shift_act <= '0;
+        for (int i = 0; i < 9; i++) begin // reset all filter coefficients
+            curr_k1_coef[i]     <= '0;
+            curr_k2_coef[i]     <= '0;
+            curr_k1_coef_act[i] <= '0;
+            curr_k2_coef_act[i] <= '0;
+        end
+        //set center coefficients to 1 
+        curr_k1_coef[4] <= K1Row1Reset[12:8];
+        curr_k1_coef_act <= K1Row1Reset[12:8];
+        reg_err<= 1'b0;
         reg_rdata<= '0;
     end 
     
     else begin 
-        reg_err<= '0;
+        //set default values 
+        reg_err<= 1'b0;
+        reg_rdata <= '0;
+        curr_soft_reset <= 1'b0;
          
-        if (reg_addr == valid) begin // not valid syntax check if address is valid
-            //define writing to an address
-            if (reg_we) begin 
-                    gray <= reg_wdata[0]; // check addresses and order 
-                    combine_mode <= reg_wdata[2:1];
-                    invert <= reg_wdata[3];
-                    k1_shift <= reg_wdata[6:4];
-                    k2_shift <= reg_wdata[9:7]; //consider k coefficients too
-            end 
+        if (load_active) begin //new frame is starting
+            //update valules (pending to active) 
+            curr_gray_act <= curr_gray;
+            curr_combine_mode_act <= curr_combine_mode;
+            curr_invert_act <= curr_invert;
+            curr_k1_shift_act <= curr_k1_shift;
+            curr_k2_shift_act_ <= curr_k2_shift;
+            for (int i = 0; i < 9; i++) begin
+                curr_k1_coef_act[i] <= curr_k1_coef[i];
+                curr_k2_coef_act[i] <= curr_k2_coef[i];
+            end
+        end 
 
-            //define reading to rdata  
+            //write enable  
             if (reg_re) begin 
-                reg_rdata[0] <=  gray;
-                reg_rdata[2:1] <= combine_mode;
-                reg_rdata[3] <= invert;
-                reg_rdata[6:4] <= k1_shift;
-                reg_rdata[9:7] <= k2_shift; //consider k coefficients too
+                unique case (addr) 
+                    CtrlAdder: begin
+                        //store first bits of write data 
+                        curr_enable <= reg_wdata[0]; 
+                        curr_soft_reset <= reg_wdata[1];
+                    end
+                    StatusAdder: begin 
+                        //clear frame done and sof/eol errors 
+                        if(reg_wdata[1]) curr_frame_done <= 1'b0; 
+                        if(reg_wdata[2]) curr_sof_err <= 1'b0; 
+                        if(reg_wdata[3]) curr_eol_err <= 1'b0;
+                    end
+                    //store if status can interrupt 
+                    IrqEnableAddr: curr_irq_enable <= reg_wdata[3:1]; 
+                    //store bit to grayscale setting 
+                    ColorAddr: curr_gray <= reg_wdata[0]; 
+                    //store combine mode 
+                    CombineAddr: begin 
+                        curr_combine_mode <= combine_mode_e'(reg_wdata[1:0]);
+                        curr_invert <= reg_wdata[4];
+                    end
+                    //store right shift amount 
+                    K1ShiftAddr: curr_k1_shift <= reg_wdata[2:0];
+                    //write rows of K1 and K2 matrix 
+                    K1Row0Addr: begin 
+                        curr_k1_coef[0] <= reg_wdata[4:0];
+                        curr_k1_coef[1] <= reg_wdata[12:8];
+                        curr_k1_coef[2] <= reg_wdata[20:16];
+                    end
+                    K1Row1Addr: begin 
+                        curr_k1_coef[3] <= reg_wdata[4:0];
+                        curr_k1_coef[4] <= reg_wdata[12:8];
+                        curr_k1_coef[5] <= reg_wdata[20:16];
+                    end
+                    K1Row2Addr: begin 
+                        curr_k1_coef[6] <= reg_wdata[4:0];
+                        curr_k1_coef[7] <= reg_wdata[12:8];
+                        curr_k1_coef[8] <= reg_wdata[20:16];
+                    end
+                    K2ShiftAddr: curr_k2_shift <= reg_wdata[2:0];
+                    K2Row0Addr: begin 
+                        curr_k1_coef[0] <= reg_wdata[4:0];
+                        curr_k1_coef[1] <= reg_wdata[12:8];
+                        curr_k1_coef[2] <= reg_wdata[20:16];
+                    end
+                    K2Row1Addr: begin 
+                        curr_k1_coef[3] <= reg_wdata[4:0];
+                        curr_k1_coef[4] <= reg_wdata[12:8];
+                        curr_k1_coef[5] <= reg_wdata[20:16];
+                    end
+                    K2Row2Addr: begin 
+                        curr_k1_coef[6] <= reg_wdata[4:0];
+                        curr_k1_coef[7] <= reg_wdata[12:8];
+                        curr_k1_coef[8] <= reg_wdata[20:16];
+                    end
+                    //store whole data if scratch 
+                    ScratchAddr: curr_scratch <= reg_wdata;
+                    //flag errors 
+                    IdAddr, VersionAddr, FrameCountAddr, LatencyAddr, FrameCyclesAddr, StallCyclesAddr: reg_err <= 1'b1;
+                    default: regg_err <= 1'b1;
+                endcase 
             end 
-        end
-        else begin //give error if address not valid 
-            reg_err <= '1; 
-        end
+    if(reg_re) begin 
+        unique case (addr)
+            IdAdder: reg_rdata <= IdReset; 
+            VersionAdder: reg_rdata <= VersionReset;
+            CtrlAddr: reg_rdata <= {30'd0, 1'b0, enable_q};
+            StatusAddr: reg_rdata <= {28'd0, eol_err_q, sof_err_q, frame_done_q, busy_i};
+            IrqEnableAddr: reg_rdata <= {28'd0, irq_enable_q, 1'b0};
+            ColorAddr:reg_rdata <= {31'd0, gray_q};
+            CombineAddr: reg_rdata <= {27'd0, invert_q, 2'b00, combine_mode_q};
+            K1ShiftAddr:reg_rdata <= {29'd0, k1_shift_q};
+            K1Row0Addr: reg_rdata <= {11'd0, k1_coef_q[2], 3'd0, k1_coef_q[1], 3'd0, k1_coef_q[0]};
+            K1Row1Addr: reg_rdata <= {11'd0, k1_coef_q[5], 3'd0, k1_coef_q[4], 3'd0, k1_coef_q[3]};
+            K1Row2Addr: reg_rdata <= {11'd0, k1_coef_q[8], 3'd0, k1_coef_q[7], 3'd0, k1_coef_q[6]};
+            K2ShiftAddr:reg_rdata <= {29'd0, k2_shift_q};
+            K2Row0Addr:reg_rdata <= {11'd0, k2_coef_q[2], 3'd0, k2_coef_q[1], 3'd0, k2_coef_q[0]};
+            K2Row1Addr: reg_rdata <= {11'd0, k2_coef_q[5], 3'd0, k2_coef_q[4], 3'd0, k2_coef_q[3]};
+            K2Row2Addr:reg_rdata <= {11'd0, k2_coef_q[8], 3'd0, k2_coef_q[7], 3'd0, k2_coef_q[6]};
+            FrameCountAddr: reg_rdata <= frame_count_i;
+            LatencyAddr: reg_rdata <= latency_i;
+            FrameCyclesAddr:reg_rdata <= frame_cycles_i;
+            StallCyclesAddr:reg_rdata <= stall_cycles_i;
+            ScratchAddr:reg_rdata <= scratch_q;
+            default: reg_err <= 1'b1; 
+        endcase 
     end
-end 
 
-
-
+    if (frame_done) begin 
+        curr_frame_done <= 1'b1;
+    end 
+    if (sof_err) begin 
+        curr_sof_err <= 1'b1;
+    end 
+    if (eol_err) begin 
+        curr_eol_err <= 1'b1;
+    end 
+    end 
 endmodule

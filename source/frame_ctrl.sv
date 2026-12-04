@@ -26,10 +26,10 @@ output logic eol_err, //end of line error
 (STATUS.EOL_ERR)
 output logic load_active, 
 
-output logic [31:0] frame_count_o;
-output logic [31:0] latency_o;
-output logic [31:0] frame_cycles_o;
-output logic [31:0] stall_cycles_o;
+output logic [31:0] frame_count_o,
+output logic [31:0] latency_o,
+output logic [31:0] frame_cycles_o,
+output logic [31:0] stall_cycles_o
 );
 
  localparam logic [7:0]  LastIndex  = 8'd255;
