@@ -136,7 +136,7 @@ always_comb begin
 	load_active = 1'b0;
 
 	//check current state 
-	unique case (state)
+	unique case (curr_state)
 		Idle: begin 
 			//clear tracking info
 			next_pixel = '0;
