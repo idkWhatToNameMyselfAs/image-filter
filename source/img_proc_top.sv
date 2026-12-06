@@ -36,7 +36,7 @@ module img_proc_top (
     logic color_start;
     logic color_eline; 
     //window 
-    logic [23:0] window_data; 
+    logic [215:0] window_data; 
     logic window_valid; 
     logic window_start;
     logic window_eline;
