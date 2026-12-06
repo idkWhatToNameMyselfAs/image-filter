@@ -31,6 +31,7 @@ UNITS ?= color_stage out_stage kernel3x3 combine reg_block
 # Sources: packages first (compile order matters), then submodules, then the block itself
 PKGS := $(SRC)/img_proc_regs_pkg.sv $(SRC)/img_proc_pkg.sv
 DEPS_combine := $(wildcard $(SRC)/isqrt.sv)
+DEPS_line_window := $(SRC)/line_delay.sv $(SRC)/window_columns.sv
 VERILOG_SOURCES = $(PKGS) $(DEPS_$(DUT)) $(SRC)/$(DUT).sv
 
 # cocotb settings (both the 1.9 and the 2.x names, so either version works)
