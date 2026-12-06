@@ -21,7 +21,7 @@ typedef struct packed {
 } pixel;
 //define main buffer 
 pixel buffer;
-logic backup_valid; 
+logic buffer_valid; 
 //define backup buffer
 pixel backup;
 logic backup_valid; 
@@ -32,7 +32,9 @@ logic temp_buffer_valid;
 pixel temp_backup;
 logic temp_backup_valid; 
 
+
 //assign the incoming pixel to a struct
+pixel input_pixel;
 assign input_pixel = '{data: s_axis_tdata, user: s_axis_tuser, last: s_axis_tlast};
 
 //incoming pixel is ready when backup is empty
@@ -64,24 +66,22 @@ always_comb begin
     //the buffer's empty or the output's ready
     else if (s_axis_tvalid) begin 
         if (!buffer_valid || m_axis_tready) begin 
-            temp_buffer_data = input_pixel;
+            temp_buffer = input_pixel;
             temp_buffer_valid = 1'b1;
         end    
         else begin 
             temp_backup = input_pixel;
-            temps_backup_valid = 1'b1;
+            temp_backup_valid = 1'b1;
         end
     end
     //if downstream is ready set buffer to empty 
     else if(m_axis_tready) begin 
-        temp_buffer_val = 1'b0;
+        temp_buffer_valid = 1'b0;
     end
 end
 
-always_ff @(posedge aclk) begin
-    // update data transer 
-    buffer <= temp_buffer; 
-    backup <= temp_backup;  
+always_ff @(posedge aclk or negedge aresetn) begin
+    
     //on reset clear flags
     if (!aresetn) begin  
         buffer_valid <= 1'b0; 
@@ -93,7 +93,11 @@ always_ff @(posedge aclk) begin
         backup_valid <= temp_backup_valid;
     end 
 end
-
+always_ff @(posedge aclk) begin
+// update data transfer 
+    buffer <= temp_buffer; 
+    backup <= temp_backup;  
+end
 
 endmodule
 

@@ -41,8 +41,11 @@ module img_proc_top (
     logic window_start;
     logic window_eline;
     //kernels 
-    logic signed [16:0] k1_data;
-    logic signed [16:0] k2_data;
+    logic [50:0] k1_data;
+    logic [50:0] k2_data;
+    logic k1_valid;
+    logic k1_start;
+    logic k1_eline;
     //combine
     logic [23:0] combine_data; 
     logic combine_valid; 
@@ -60,17 +63,30 @@ module img_proc_top (
     logic pipe_en; //1 - pipeline stages advance all together 
     logic drain; //can output skid accept new pixel 
     logic frame_done; //1 frame completed
-    logic fram_err; //framing error
+    logic sof_err; //start of frame error 
+    logic eol_err; //end of line error 
+    logic busy;
+    logic load_active;
+    logic enable;
+    logic soft_reset;
+    logic [31:0] frame_count;
+    logic [31:0] latency;
+    logic [31:0] frame_cycles;
+    logic [31:0] stall_cycles;
+    logic color_accept;
+    logic window_clear;
     logic gray; // 1 - greyscale, 0 - RGB
     logic [1:0] combine_mode; //pass, abs, abs_sum, sqrt
     logic invert; //1 - invert output pixel 
     logic [2:0] k1_shift; //rounding shift for k1
     logic [2:0] k2_shift; //rounding shift for k2
 
-    logic signed [4:0] k1_coef [0:8]; //kernal 1 coefficients ***** check sizing 
+    logic signed [4:0] k1_coef [0:8]; //kernal 1 coefficients
     logic signed [4:0] k2_coef [0:8]; //kernal 2 coefficients 
 
     assign pipe_en = out_axis_ready; 
+    assign color_accept = in_axis_valid && in_axis_ready && (busy || in_axis_start);
+    assign window_clear = soft_reset || frame_done;
 
     axis_skid uaxisinput1 (
         .aclk(aclk), .aresetn(aresetn),
@@ -90,7 +106,7 @@ module img_proc_top (
     color_stage ucolor1(
         .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .gray_i(gray),
         .data_i(in_axis_data),
-        .valid_i(in_axis_valid),
+        .valid_i(color_accept),
         .start_i(in_axis_start),
         .eline_i(in_axis_eline),
 
@@ -100,18 +116,18 @@ module img_proc_top (
         .eline_o(color_eline)
     );
 
-
     line_window uwindow1(
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .drain_i(drain)******,
-        .data_i(color_data),
-        .valid_i(color_valid),
-        .start_i(color_start),
-        .eline_i(color_eline),
+        .clk_i(aclk), .rst_ni(aresetn), .clear_i(window_clear), .pipe_en_i(pipe_en),
+        .in_valid_i(color_valid),
+        .pixel_i(color_data),
+        .in_ready_o(),
 
-        .data_o(window_data),
+        .window_o(window_data),
         .valid_o(window_valid),
-        .start_o(window_start),
-        .eline_o(window_eline)
+        .sof_o(window_start),
+        .eol_o(window_eline),
+        .draining_o(),
+        .drain_done_o()
     );
 
     kernel3x3 uker11 (
@@ -124,7 +140,10 @@ module img_proc_top (
         .coef_i(k1_coef), 
         .shift_i(k1_shift),
 
-        .result(k1_data)
+        .result(k1_data),
+        .valid_o(k1_valid),
+        .start_o(k1_start),
+        .eline_o(k1_eline)
     );
 
     kernel3x3 uker21 (
@@ -145,9 +164,9 @@ module img_proc_top (
         .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .mode_i(combine_mode),
         .k1_i(k1_data),
         .k2_i(k2_data),
-        .valid_i(window_valid),
-        .start_i(window_start),
-        .eline_i(window_eline),
+        .valid_i(k1_valid),
+        .start_i(k1_start),
+        .eline_i(k1_eline),
 
         .data_o(combine_data),
         .valid_o(combine_valid),
@@ -156,7 +175,7 @@ module img_proc_top (
     );
 
 out_stage uoutstage1(
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .invert_i(invert)******,
+        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .invert_i(invert),
         .data_i(combine_data),
         .valid_i(combine_valid),
         .start_i(combine_start),
@@ -192,30 +211,49 @@ out_stage uoutstage1(
         .reg_rdata(reg_rdata),
         .reg_err(reg_err),
 
-        .frame_d_i(frame_done),
-        .frame_e_i(frame_err),
+        .busy(busy),
+        .frame_done(frame_done),
+        .sof_err(sof_err),
+        .eol_err(eol_err),
+        .load_active(load_active),
+        .frame_count_i(frame_count),
+        .latency_i(latency),
+        .frame_cycles_i(frame_cycles),
+        .stall_cycles_i(stall_cycles),
 
-        .gray_o(gray),
-        .combine_mode_o(combine_mode),
-        .invert_o(invert),
-        .k1_shift_o(k1_shift),
-        .k2_shift_o(k2_shift),
-        .k1coef_o(k1_coef), 
-        .k2coef_o(k2_coef), 
+        .enable(enable),
+        .soft_reset(soft_reset),
+        .gray(gray),
+        .combine_mode(combine_mode),
+        .invert(invert),
+        .k1_shift(k1_shift),
+        .k2_shift(k2_shift),
+        .k1_coef(k1_coef), 
+        .k2_coef(k2_coef), 
         .irq_o(irq_o) 
     );
     frame_ctrl uframecntrl1 (
-        .aclk(aclk), .aresetn(aresetn),
-        .s_tvalid_i(s_axis_tvalid),
-        .s_tready_i(s_axis_tready),
-        .s_tuser_i(s_axis_tuser),
-        .s_tlast_i(s_axis_tlast),
+       .aclk(aclk), .aresetn(aresetn),
+        .enable(enable),
+        .soft_reset(soft_reset),
+        .pixel_valid(in_axis_valid),
+        .frame_start(in_axis_start),
+        .line_end(in_axis_eline),
+        .pixel_ready(in_axis_ready),
 
-        .m_tvalid_i(m_axis_tvalid),
-        .m_tready_i(m_axis_tready),
-        .drain_o(drain),
-        .frame_d_o(frame_done),
-        .frame_e_o(fram_err) //*******
+        .pipe_en(pipe_en),
+        .out_valid(m_axis_tvalid),
+        .out_ready(m_axis_tready),
+        .drain(drain),
+        .busy(busy),
+        .frame_done(frame_done),
+        .sof_err(sof_err),
+        .eol_err(eol_err),
+        .load_active(load_active),
+        .frame_count_o(frame_count),
+        .latency_o(latency),
+        .frame_cycles_o(frame_cycles),
+        .stall_cycles_o(stall_cycles)
     );
 
 
