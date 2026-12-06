@@ -48,7 +48,7 @@ line_delay #(
         .write_i(real_step),
         .addr_i(sample_col),
         .data_i(pixel_i),
-        .data_o(row1_tap) //rouw1_tap becomes what child's data_o becomes -> return data_o is row1_tap
+        .data_o(row1_tap) //row1_tap becomes what child's data_o becomes -> return data_o is row1_tap
     );
 line_delay #(
     .Width(Width),
