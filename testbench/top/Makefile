@@ -30,6 +30,9 @@ TESTS ?= smoke presets frames
 # Sources: the two packages first (compile order matters), then every other .sv
 PKGS := $(SRC)/img_proc_regs_pkg.sv $(SRC)/img_proc_pkg.sv
 VERILOG_SOURCES = $(PKGS) $(filter-out $(PKGS),$(wildcard $(SRC)/*.sv))
+# SVA checkers (testbench/sva), attached to img_proc_top with bind
+SVA := $(wildcard $(TB)/sva/*.sv)
+VERILOG_SOURCES += $(SVA)
 
 # cocotb settings (both the 1.9 and the 2.x names, so either version works)
 TOPLEVEL = img_proc_top
@@ -48,6 +51,7 @@ SIM_BUILD = $(BUILD)$(if $(filter 1,$(WAVES)),_waves)
 # Simulator flags
 ifeq ($(SIM),verilator)
   EXTRA_ARGS += -Wno-fatal
+  EXTRA_ARGS += --assert
   # cocotb's Verilator makefile only traces with VERILATOR_TRACE=1 (writes dump.vcd)
   ifeq ($(WAVES),1)
     VERILATOR_TRACE = 1
