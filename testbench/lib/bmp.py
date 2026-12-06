@@ -46,6 +46,26 @@ def convert_image(src, dst, mode, size=SIZE):
         im = im.resize(size, Image.LANCZOS)
     im.save(dst)
     
+def png_to_bmp(png, bmp=None):
+    #convert png to 256x256 24 bit bmp, only if the bmp hasnt been created yet
+    #bmp goes next to the png unless a path is given, returns the bmp path
+    png = pathlib.Path(png)
+    bmp = pathlib.Path(bmp) if bmp else png.with_suffix(".bmp")
+    if not bmp.exists():
+        convert_image(png, bmp, "RGB")
+    return bmp
+
+def load_image(path):
+    #png -> bmp first (only once), then read the bmp; any other file is read as a bmp
+    path = pathlib.Path(path)
+    if path.suffix.lower() == ".png":
+        path = png_to_bmp(path)
+    return read_bmp(path)
+
+def write_png(path, img):
+    #same checks as write_bmp, pillow picks the format from the .png suffix
+    write_bmp(path, img)
+
 def convert_folder(name, mode="RGB"):
     src = IMAGES / name
     dst = OUT / name
