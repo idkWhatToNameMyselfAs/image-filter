@@ -42,6 +42,20 @@ COCOTB_TEST_MODULES = $(MODULE)
 COCOTB_RESULTS_FILE = results_$(TEST).xml
 export PYTHONPATH := $(REPO):$(PYTHONPATH)
 
+# Test options from the command line, e.g. make demo IMAGE=cat.png PRESET=blur.
+# They reach Python as simulator plusargs (+IMAGE=cat.png), read with cocotb.plusargs,
+# so no environment variables. Left empty, the constants in the test file are used.
+IMAGE  ?=
+PRESET ?=
+PLUSARGS = $(strip $(if $(IMAGE),+IMAGE=$(IMAGE)) $(if $(PRESET),+PRESET=$(PRESET)))
+COCOTB_PLUSARGS = $(PLUSARGS)
+
+# After `make demo`, the PNGs that run wrote in out/ are opened with VIEWER:
+# VS Code's `code` (works in its terminal, no X11 needed), else xdg-open.
+# make demo VIEWER=eog to pick another viewer, OPEN=0 to not open anything.
+OPEN   ?= 1
+VIEWER ?= $(if $(shell command -v code),code,xdg-open)
+
 # Location of build files. One build serves every test; only the Python changes.
 # A WAVES=1 build gets its own directory: a design built without tracing can't
 # dump waves, and cocotb doesn't rebuild just because the flags changed.
@@ -84,6 +98,11 @@ help:
 	@echo "  test          - Same, for the test named by TEST= (default smoke)"
 	@echo "  regress       - Runs every test in TESTS ($(TESTS)),"
 	@echo "                  stops at the first failure"
+	@echo "  demo          - One picture through the chip, BMPs + PNG in out/,"
+	@echo "                  then opens the PNGs"
+	@echo "                  [IMAGE=cat.png] [PRESET=blur|all] [OPEN=0] [VIEWER=eog]"
+	@echo "  images        - Every picture in images/bmp vs the model"
+	@echo "                  [PRESET=edge|gray|blur|invert|all]"
 	@echo
 	@echo "Miscellaneous targets:"
 	@echo "  vlint_%       - Lints design of top level name %"
@@ -93,6 +112,7 @@ help:
 	@echo "Variables:"
 	@echo "  WAVES=1       - Also dump waveforms, e.g. make sim_smoke WAVES=1"
 	@echo "  SIM=icarus    - Use Icarus instead of Verilator"
+	@echo "  IMAGE=, PRESET= - Options for demo and images (see above)"
 	@echo "----------------------------------------------------------------"
 
 # Check environment (simulator and cocotb must be available)
@@ -140,6 +160,28 @@ sim_%:
 .PHONY: regress
 regress:
 	@set -e; for t in $(TESTS); do $(MAKE) --no-print-directory TEST=$$t test; done
+
+# One picture through the chip, saved as input/rtl/model/diff BMPs and an rtl PNG
+# in out/, then the new PNGs are opened (even if the test failed, to see why).
+#   make demo                              rgb_bars, PRESET from test_demo.py
+#   make demo IMAGE=cat.png PRESET=blur    your picture (top/in/ or images/bmp/)
+#   make demo IMAGE=cat.png PRESET=all     every Core preset on your picture
+.PHONY: demo
+demo:
+	@mkdir -p out && touch out/.demo_start
+	@$(MAKE) --no-print-directory TEST=demo test; status=$$?; \
+	pngs=$$(find out -maxdepth 1 -name '*.png' -newer out/.demo_start | sort); \
+	if [ "$(OPEN)" = 1 ] && [ -n "$$pngs" ]; then \
+		for p in $$pngs; do echo "Opening $$p"; $(VIEWER) $$p; done; \
+	fi; \
+	exit $$status
+
+# Every picture in testbench/images/bmp through the chip, compared with the model.
+#   make images                 PRESET from test_images.py (edge)
+#   make images PRESET=all      every Core preset (4x longer)
+.PHONY: images
+images:
+	@$(MAKE) --no-print-directory TEST=images test
 
 ##############################################################################
 # Miscellaneous Targets
