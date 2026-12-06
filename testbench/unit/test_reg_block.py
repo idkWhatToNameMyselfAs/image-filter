@@ -7,7 +7,9 @@ Reset values and read-only registers come from testbench/lib/regmap.py.
 import cocotb
 
 from testbench.lib import regmap
-from testbench.lib.drivers import RegBus, reset, start_clock
+from cocotb.clock import Clock
+
+from testbench.lib.drivers import RegBus, reset
 
 # reg_block only has the register-bus ports, so only drive those while idle
 REG_IDLE = {"reg_addr": 0, "reg_wdata": 0, "reg_we": 0, "reg_re": 0}
@@ -36,7 +38,7 @@ UNMAPPED = [0x3C, 0x54, 0x58, 0xFC]
 
 
 async def setup(dut):
-    start_clock(dut)
+    cocotb.start_soon(Clock(dut.aclk, 10, units="ns").start())
     await reset(dut, idle=REG_IDLE)
     return RegBus(dut)
 
