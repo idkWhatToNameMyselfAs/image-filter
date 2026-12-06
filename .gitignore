@@ -8,3 +8,17 @@ mapped/*
 *.pyc
 *.tiff
 /testbench/results/
+*.zip
+/img-proc-pipeline
+
+# Local-only files copied from img-proc-pipeline (not team work, don't commit)
+/requirements.txt
+/docs/testplan.md
+/tools/
+/testbench/.gitignore
+/testbench/Makefile
+/testbench/model/test_regmap.py
+/testbench/top/__init__.py
+/testbench/top/test_registers.py
+/testbench/unit/__init__.py
+/testbench/unit/test_line_window.py

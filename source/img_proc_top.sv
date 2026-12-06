@@ -104,16 +104,16 @@ module img_proc_top (
     );
 
     color_stage ucolor1(
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .gray_i(gray),
-        .data_i(in_axis_data),
+        .clk_i(aclk), .rst_ni(aresetn), .en_i(pipe_en), .gray_i(gray),
+        .rgb_i(in_axis_data),
         .valid_i(color_accept),
-        .start_i(in_axis_start),
-        .eline_i(in_axis_eline),
+        .sof_i(in_axis_start),
+        .eol_i(in_axis_eline),
 
-        .data_o(color_data),
+        .rgb_o(color_data),
         .valid_o(color_valid),
-        .start_o(color_start),
-        .eline_o(color_eline)
+        .sof_o(color_start),
+        .eol_o(color_eline)
     );
 
     line_window uwindow1(
@@ -131,60 +131,64 @@ module img_proc_top (
     );
 
     kernel3x3 uker11 (
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en),
-        .data_i(window_data),
+        .clk_i(aclk), .rst_ni(aresetn), .en_i(pipe_en),
+        .window_i(window_data),
         .valid_i(window_valid),
-        .start_i(window_start),
-        .eline_i(window_eline),
+        .sof_i(window_start),
+        .eol_i(window_eline),
 
-        .coef_i(k1_coef), 
+        // pack [0:8] into kernel_t: coef[3r+c] is K[r][c], coef[0] in the low bits
+        .kernel_i({k1_coef[8], k1_coef[7], k1_coef[6], k1_coef[5], k1_coef[4],
+                   k1_coef[3], k1_coef[2], k1_coef[1], k1_coef[0]}),
         .shift_i(k1_shift),
 
-        .result(k1_data),
+        .sum_o(k1_data),
         .valid_o(k1_valid),
-        .start_o(k1_start),
-        .eline_o(k1_eline)
+        .sof_o(k1_start),
+        .eol_o(k1_eline)
     );
 
     kernel3x3 uker21 (
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en),
-        .data_i(window_data),
+        .clk_i(aclk), .rst_ni(aresetn), .en_i(pipe_en),
+        .window_i(window_data),
         .valid_i(window_valid),
-        .start_i(window_start),
-        .eline_i(window_eline),
+        .sof_i(window_start),
+        .eol_i(window_eline),
 
-        .coef_i(k2_coef), 
+        // same packing as K1
+        .kernel_i({k2_coef[8], k2_coef[7], k2_coef[6], k2_coef[5], k2_coef[4],
+                   k2_coef[3], k2_coef[2], k2_coef[1], k2_coef[0]}),
         .shift_i(k2_shift),
 
-        .result(k2_data)
+        .sum_o(k2_data)
     );
 
     
     combine ucombine1 (
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .mode_i(combine_mode),
-        .k1_i(k1_data),
-        .k2_i(k2_data),
+        .clk_i(aclk), .rst_ni(aresetn), .en_i(pipe_en), .mode_i(combine_mode),
+        .a_i(k1_data),
+        .b_i(k2_data),
         .valid_i(k1_valid),
-        .start_i(k1_start),
-        .eline_i(k1_eline),
+        .sof_i(k1_start),
+        .eol_i(k1_eline),
 
-        .data_o(combine_data),
+        .rgb_o(combine_data),
         .valid_o(combine_valid),
-        .start_o(combine_start),
-        .eline_o(combine_eline)
+        .sof_o(combine_start),
+        .eol_o(combine_eline)
     );
 
 out_stage uoutstage1(
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .invert_i(invert),
-        .data_i(combine_data),
+        .clk_i(aclk), .rst_ni(aresetn), .en_i(pipe_en), .invert_i(invert),
+        .rgb_i(combine_data),
         .valid_i(combine_valid),
-        .start_i(combine_start),
-        .eline_i(combine_eline),
+        .sof_i(combine_start),
+        .eol_i(combine_eline),
 
-        .data_o(outstage_data),
+        .rgb_o(outstage_data),
         .valid_o(outstage_valid),
-        .start_o(outstage_start),
-        .eline_o(outstage_eline)
+        .sof_o(outstage_start),
+        .eol_o(outstage_eline)
     );
 
 
