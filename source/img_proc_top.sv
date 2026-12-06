@@ -83,18 +83,37 @@ module img_proc_top (
 
     logic signed [4:0] k1_coef [0:8]; //kernal 1 coefficients
     logic signed [4:0] k2_coef [0:8]; //kernal 2 coefficients 
+    
+     //input gate wires
+    logic in_allow;      //from frame_ctrl: state/enable/frame-complete part of the gate
+    logic in_skid_ready; //input skid has room
+    logic pin_open;      //final gate at the s_axis pin
+    //datapath reset: aresetn, plus one cycle of reset after every SOFT_RESET so the
+    //whole pipeline and both skid buffers are flushed
+    logic dp_rst_nq; 
 
     assign pipe_en = out_axis_ready; 
     assign color_accept = in_axis_valid && in_axis_ready && (busy || in_axis_start);
     assign window_clear = soft_reset || frame_done;
+     
+    //dp_rst_nq is a flop output (glitch free). Low during aresetn, and for the cycle after SOFT_RESET.
+    always_ff @(posedge aclk or negedge aresetn) begin
+        if (!aresetn) dp_rst_nq <= 1'b0;
+        else          dp_rst_nq <= ~soft_reset;
+    end
+
+    //FIX: block the pin itself. Pixels are only accepted when frame_ctrl allows it, never
+    //during a soft-reset flush, and the skid never sees valid when the pin says not ready.
+    assign pin_open      = in_allow & ~soft_reset & dp_rst_nq;
+    assign s_axis_tready = in_skid_ready & pin_open;
 
     axis_skid uaxisinput1 (
-        .aclk(aclk), .aresetn(aresetn),
+        .aclk(aclk), .aresetn(dp_rst_nq),
         .s_axis_tdata(s_axis_tdata),
         .s_axis_tuser(s_axis_tuser),
         .s_axis_tlast(s_axis_tlast),
-        .s_axis_tvalid(s_axis_tvalid),
-        .s_axis_tready(s_axis_tready),
+        .s_axis_tvalid(s_axis_tvalid & pin_open),
+        .s_axis_tready(in_skid_ready),
 
         .m_axis_tdata(in_axis_data),
         .m_axis_tuser(in_axis_start),
@@ -104,7 +123,7 @@ module img_proc_top (
     );
 
     color_stage ucolor1(
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .gray_i(gray),
+        .clk_i(aclk), .rst_ni(dp_rst_nq), .pipe_en_i(pipe_en), .gray_i(gray), .clear_i(window_clear),
         .data_i(in_axis_data),
         .valid_i(color_accept),
         .start_i(in_axis_start),
@@ -117,7 +136,7 @@ module img_proc_top (
     );
 
     line_window uwindow1(
-        .clk_i(aclk), .rst_ni(aresetn), .clear_i(window_clear), .pipe_en_i(pipe_en),
+        .clk_i(aclk), .rst_ni(dp_rst_nq), .clear_i(window_clear), .pipe_en_i(pipe_en),
         .in_valid_i(color_valid),
         .pixel_i(color_data),
         .in_ready_o(),
@@ -131,7 +150,7 @@ module img_proc_top (
     );
 
     kernel3x3 uker11 (
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en),
+        .clk_i(aclk), .rst_ni(dp_rst_nq), .pipe_en_i(pipe_en),
         .data_i(window_data),
         .valid_i(window_valid),
         .start_i(window_start),
@@ -147,7 +166,7 @@ module img_proc_top (
     );
 
     kernel3x3 uker21 (
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en),
+        .clk_i(aclk), .rst_ni(dp_rst_nq), .pipe_en_i(pipe_en),
         .data_i(window_data),
         .valid_i(window_valid),
         .start_i(window_start),
@@ -161,7 +180,7 @@ module img_proc_top (
 
     
     combine ucombine1 (
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .mode_i(combine_mode),
+        .clk_i(aclk), .rst_ni(dp_rst_nq), .pipe_en_i(pipe_en), .mode_i(combine_mode),
         .k1_i(k1_data),
         .k2_i(k2_data),
         .valid_i(k1_valid),
@@ -175,7 +194,7 @@ module img_proc_top (
     );
 
 out_stage uoutstage1(
-        .clk_i(aclk), .rst_ni(aresetn), .pipe_en_i(pipe_en), .invert_i(invert),
+        .clk_i(aclk), .rst_ni(dp_rst_nq), .pipe_en_i(pipe_en), .invert_i(invert),
         .data_i(combine_data),
         .valid_i(combine_valid),
         .start_i(combine_start),
@@ -189,7 +208,7 @@ out_stage uoutstage1(
 
 
     axis_skid uaxisoutput2 (
-        .aclk(aclk), .aresetn(aresetn),
+        .aclk(aclk), .aresetn(dp_rst_nq),
         .s_axis_tdata(outstage_data),
         .s_axis_tuser(outstage_start),
         .s_axis_tlast(outstage_eline),
@@ -240,6 +259,12 @@ out_stage uoutstage1(
         .frame_start(in_axis_start),
         .line_end(in_axis_eline),
         .pixel_ready(in_axis_ready),
+
+
+        .pin_valid(s_axis_tvalid),
+        .pin_user(s_axis_tuser),
+        .pin_ready(s_axis_tready),
+        .in_allow(in_allow),
 
         .pipe_en(pipe_en),
         .out_valid(m_axis_tvalid),

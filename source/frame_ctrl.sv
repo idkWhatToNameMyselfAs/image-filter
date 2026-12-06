@@ -11,6 +11,13 @@ input logic frame_start, //user
 input logic line_end, //last 
 output logic pixel_ready, //ready 
 
+
+//chip pin side (s_axis_*), used only to decide whether the pin may accept a pixel
+input logic pin_valid, //s_axis_tvalid
+input logic pin_user, //s_axis_tuser
+input logic pin_ready, //s_axis_tready as seen at the pin (after gating)
+output logic in_allow, //1 - chip may accept a pixel at the pin right now
+
 input logic pipe_en, //1 - pipeline stages advance all together 
 input logic out_valid, //m_axis_tvalid
 input logic out_ready, //m_axis_tready
@@ -88,6 +95,11 @@ logic [31:0] next_total_cycles;
 logic [31:0] curr_stall;
 logic [31:0] next_stall;
 
+//pin side input tracking (counts pixels at the chip pin, ahead of the skid buffer)
+logic pin_xfer;          //a pixel was accepted at the pin this cycle
+logic in_active_q;       //a tuser pixel has been accepted at the pin, frame in progress
+logic in_closed_q;       //all 65,536 pixels of this frame have been accepted at the pin
+logic [15:0] in_cnt_q;   //pixels accepted at the pin so far this frame
 
  
 logic in_transfer, out_transfer, pixel_at_end, line_at_end;
@@ -95,12 +107,54 @@ always_comb begin
 	//set initial pixel ready based on state 
 	pixel_ready = 1'b0; 
 	unique case (curr_state)
-      Idle:    pixel_ready = enable; 
+      Idle:    pixel_ready = pipe_en && (enable || in_active_q);
       Recieve: pixel_ready = pipe_en;
       default: pixel_ready = 1'b0;
     endcase
   end
 
+
+//FIX: input gate at the pin. The skid buffer's own ready only means "I have room",
+  //so it must be gated before the skid, not after it.
+  always_comb begin
+	in_allow = 1'b0;
+	unique case (curr_state)
+      Idle:    in_allow = (enable || in_active_q) && !in_closed_q;
+      Recieve: in_allow = !in_closed_q;
+      default: in_allow = 1'b0; //Drain, Done: input stays closed
+    endcase
+  end
+
+  assign pin_xfer = pin_valid && pin_ready;
+
+  always_ff @(posedge aclk or negedge aresetn) begin
+	if (!aresetn) begin
+		in_active_q <= 1'b0;
+		in_closed_q <= 1'b0;
+		in_cnt_q    <= '0;
+	end
+	else if (soft_reset || curr_state == Done) begin
+		in_active_q <= 1'b0;
+		in_closed_q <= 1'b0;
+		in_cnt_q    <= '0;
+	end
+	else if (pin_xfer) begin
+		if (!in_active_q) begin
+			//pixels before the first tuser are discarded, not counted
+			if (pin_user) begin
+				in_active_q <= 1'b1;
+				in_cnt_q    <= 16'd1;
+			end
+		end
+		else begin
+			in_cnt_q <= in_cnt_q + 16'd1;
+			//65,536th pixel accepted: close the pin until the frame is Done
+			if (in_cnt_q == 16'hFFFF) begin
+				in_closed_q <= 1'b1;
+			end
+		end
+	end
+  end
   assign in_transfer = pixel_valid && pixel_ready;//pixel accepted
   assign out_transfer = out_valid && out_ready; //output pixel transferred
  //is current input pixel at boundary
